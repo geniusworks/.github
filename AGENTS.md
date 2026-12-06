@@ -41,4 +41,6 @@ any reader.
   match; a test checks it, as it does the template's examples against the hook.
 - When an action version changes in `.github/workflows/`, change the same pin in
   `laravel/workflows/`.
+- Setup blocks in the READMEs marked `<!-- test: NAME -->` are run as written by
+  `tests/test-readme.sh`. Change a copy step in the README and the test together.
 - Scripts and hooks are committed executable.

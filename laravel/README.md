@@ -22,16 +22,35 @@ a project until it is copied in.
 
 ## Setting up a project
 
+### Prerequisites
+
+The hooks and workflows assume the project has:
+
+- PHPStan (or Larastan) and Pint (or PHP-CS-Fixer) in `require-dev`. Without them the hooks
+  skip those checks silently; `php-ci.yml` fails if PHPStan is missing.
+- A `phpstan.neon`, whose `paths` the hooks and `ci.yml` are set to match (see below).
+- A `.env.example`. The test workflow copies it to `.env` and generates a key.
+- `Feature-*` test suites in `phpunit.xml`, if you use the nightly shards.
+
+### Copy the files
+
+Get the kit as the [main README](../README.md#1-get-the-kit) describes, so `KIT` points at
+your clone, then from the project's root:
+
+<!-- test: laravel-setup -->
 ```bash
 mkdir -p .githooks scripts .github/workflows
-cp laravel/githooks/* templates/githooks/* .githooks/
-cp templates/gitmessage .gitmessage
-cp laravel/scripts/*.sh templates/scripts/*.sh scripts/
-cp laravel/workflows/*.yml .github/workflows/
+cp "$KIT"/laravel/githooks/* "$KIT"/templates/githooks/* .githooks/
+cp "$KIT"/templates/gitmessage .gitmessage
+cp "$KIT"/laravel/scripts/*.sh "$KIT"/templates/scripts/*.sh scripts/
+cp "$KIT"/laravel/workflows/*.yml "$KIT"/templates/workflows/*.yml .github/workflows/
 ./scripts/setup-githooks.sh
 ```
 
-Then adjust:
+Leave out the deploy workflows if the project doesn't deploy over SSH, and `pr-title.yml`
+if you don't squash-merge.
+
+### Adjust
 
 - **Branches.** The callers assume `main` for production and `develop` for staging.
 - **PHPStan paths.** `githooks/phpstan-paths.sh` defaults to `app/` and `tests/`, excluding
@@ -44,6 +63,11 @@ Then adjust:
   plain PostgreSQL, drop `postgres-image` and `postgres-extensions`.
 - **PHP-FPM.** Set `php-fpm-service` to the server's unit name, and give the deploy user
   passwordless sudo for `systemctl reload` of that unit only.
+- **Secrets.** Add the secrets each deploy workflow lists in its header comment.
+
+Then commit the files, and finish with steps 3 and 4 of the
+[main README](../README.md#3-each-developer-once-per-clone): each developer's one-time
+setup, and the repository settings.
 
 ## Hook switches
 

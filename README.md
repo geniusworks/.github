@@ -59,16 +59,87 @@ show them in use.
 - [`laravel/`](laravel/README.md): CI, nightly and deploy callers, pre-commit and pre-push
   hooks, and the scripts that keep tests in the right CI tier.
 
-For any project, enable the commit message convention with:
+## Using this in a project
+
+### 1. Get the kit
+
+Clone this repository once, anywhere, and point `KIT` at it. Every command below runs from
+the root of the project you're setting up.
 
 ```bash
-mkdir -p .githooks scripts
-cp templates/githooks/commit-msg .githooks/
-cp templates/gitmessage .gitmessage
-cp templates/scripts/setup-githooks.sh scripts/
-cp templates/workflows/pr-title.yml .github/workflows/    # if you squash-merge
-./scripts/setup-githooks.sh    # each developer runs this once per clone
+gh repo clone geniusworks/.github ~/src/dotgithub    # or: git clone https://github.com/geniusworks/.github.git ~/src/dotgithub
+KIT=~/src/dotgithub
 ```
+
+### 2. Copy in the commit message convention
+
+For any project, whatever its stack:
+
+<!-- test: generic-setup -->
+```bash
+mkdir -p .githooks scripts .github/workflows
+cp "$KIT"/templates/githooks/commit-msg .githooks/
+cp "$KIT"/templates/gitmessage .gitmessage
+cp "$KIT"/templates/scripts/setup-githooks.sh scripts/
+cp "$KIT"/templates/workflows/pr-title.yml .github/workflows/
+./scripts/setup-githooks.sh
+git add .githooks .gitmessage scripts .github/workflows/pr-title.yml
+git commit -m "build: add commit message template and checks"
+```
+
+For a Laravel project, follow [laravel/README.md](laravel/README.md) instead; it includes
+these files.
+
+For security-only Dependabot, also copy the template and keep the ecosystems the project
+uses:
+
+```bash
+cp "$KIT"/templates/dependabot.yml .github/dependabot.yml
+```
+
+### 3. Each developer, once per clone
+
+```bash
+./scripts/setup-githooks.sh
+```
+
+Git doesn't enable hooks from a fresh clone on its own. This points `core.hooksPath` at
+`.githooks/` and `commit.template` at `.gitmessage`. Add the line to the project's README.
+
+### 4. Repository settings on GitHub
+
+In the project's **Settings**:
+
+- **Rules → Rulesets** (or **Branches**): protect the default branch and require the CI
+  checks. A job that calls a reusable workflow reports as `<calling job> / <called job>`,
+  e.g. `title / title` for the PR-title check. The checks appear in the list after they
+  have run once.
+- **General → Pull Requests**: if you squash-merge, set the squash commit message to
+  default to the pull request title. The PR-title check keeps that title in the commit
+  format.
+- **Advanced Security**: turn on Dependabot alerts and security updates (the Dependabot
+  template only routes them), and private vulnerability reporting (`SECURITY.md` asks
+  reporters to use it).
+- **Secrets and variables → Actions**: the secrets the deploy workflows name in their
+  header comments.
+
+### Opting out of a default
+
+A project's own file replaces the default from this repository. To drop one, add the file
+to the project: an empty `.github/pull_request_template.md` removes the PR template; a
+project's own `.github/ISSUE_TEMPLATE/` replaces all the issue forms.
+
+### Keeping a project current
+
+Workflows called with `@v1` pick up changes when the `v1` tag moves; nothing to do in the
+project. Copied files don't change by themselves. Pull the kit and compare:
+
+```bash
+git -C "$KIT" pull
+diff -r "$KIT"/templates/githooks .githooks     # and likewise for scripts/ and .gitmessage
+```
+
+## Background
 
 [docs/ci-practices.md](docs/ci-practices.md) explains the choices behind them: three tiers
 of CI, Conventional Commits, pre-push checks on the push range, auto-fixing pre-commit
@@ -88,7 +159,7 @@ gets the next major tag instead.
 ## Development
 
 ```bash
-bash tests/run.sh          # hook, template, guard-script and PR-title tests (needs ruby)
+bash tests/run.sh          # hooks, scripts, PR-title step and README setup commands (needs ruby)
 ```
 
 CI ([`checks.yml`](.github/workflows/checks.yml)) also runs actionlint on every workflow,
