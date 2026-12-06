@@ -1,80 +1,22 @@
-# 🚀 Pull Request
+<!-- Title: type(scope): description, e.g. "fix(auth): reject expired tokens" -->
 
-## 📋 Overview
-<!-- Issue or ticket link first; GitHub links a pasted URL or #123 on its own -->
+Closes #
 
+## What and why
+<!-- The problem, and the approach you took. The diff shows the details. -->
 
-<!-- What this PR does and why -->
+## How to test
+<!-- Steps a reviewer can follow, and what they should see. -->
+1.
 
-**Type:** <!-- Feature, Bug Fix, Refactor, Documentation, etc. -->
+## Risk and rollback
+<!-- What could break (migrations, config, deploy steps) and how to undo it. "Low: docs only" is fine. -->
 
-**Impact:** <!-- High, Medium, Low: which areas are affected? -->
+## Screenshots
+<!-- For visible changes; delete otherwise. -->
 
----
-
-## ✨ Changes Made
-
-### 🆕 Additions
-- 
-
-### 🔧 Modifications
-- 
-
-### 🗑️ Deletions
-- 
-
----
-
-## 🔒 Security Considerations
-<!-- Security fixes, or changes that touch access, data or secrets -->
-
-- [ ] New queries and endpoints enforce the right access scope (user, team, tenant)
-- [ ] New actions are authorized, and security-sensitive ones are logged
-- [ ] No secrets, credentials or personal data in code, logs or fixtures
-
----
-
-## 🧪 QA Testing Checklist
-<!-- Ticked by the reviewer who tests it. Authors: leave these unchecked -->
-
-### Manual Testing
-- [ ] Works as expected in a development environment
-- [ ] No console errors or warnings
-- [ ] Layout works on mobile, tablet and desktop (if UI changed)
-
-### Integration Testing
-- [ ] API endpoints respond correctly (if applicable)
-- [ ] Migrations run cleanly forward and back (if applicable)
-- [ ] Queued jobs process correctly (if applicable)
-
-### Regression Testing
-- [ ] Existing functionality is unaffected
-- [ ] Performance impact is acceptable
-
----
-
-## 📸 Screenshots
-<!-- If the change is visible -->
-
----
-
-## 🔗 Related Issues
-<!-- "Closes #123" closes the issue when this PR merges -->
-
-Closes: 
-Related to: 
-
----
-
-## 📝 Additional Notes
-<!-- Deployment steps, follow-ups, anything a reviewer should know -->
-
----
-
-## ✅ Ready for Review
-<!-- Author self-check before requesting review -->
-
-- [ ] Code follows the project's coding standards
-- [ ] Self-review done
+## Checklist
 - [ ] Tests added or updated, and passing
-- [ ] Documentation updated (if applicable)
+- [ ] Docs updated, or not needed
+- [ ] Breaking change? Marked with `!` in the title and explained above
+- [ ] Security impact considered (access, data, secrets): none, or noted above

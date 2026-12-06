@@ -20,6 +20,8 @@ CONTRIBUTING.md or README takes precedence where it says something different.
 
 ## Pull requests
 
+- Title the pull request like a commit subject (see Commits below); a squash merge uses it
+  as one.
 - Fill in the pull request template.
 - Link the issue it resolves (`Closes #123`).
 - CI must pass before review. If a check fails for a reason unrelated to your change, say so
