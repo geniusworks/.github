@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by pre-commit and pre-push: which PHP files PHPStan should be given.
 # Passing PHPStan a file outside its configured paths makes it analyse something a
 # full run never does, so both hooks filter through is_analysed_path.

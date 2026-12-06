@@ -8,7 +8,7 @@ SETUP="$REPO_ROOT/templates/scripts/setup-githooks.sh"
 # A project with the hooks installed and a bare remote holding main.
 project_with_remote() {
     git init -q --bare remote.git
-    mkdir work && cd work
+    mkdir work && cd work || return
     init_repo
     fake_php_project
     git add -A && SKIP_HOOKS=1 git commit -q -m project
@@ -103,7 +103,7 @@ test_push_custom_paths() {
     write src/Lib.php '<?php'
     write app/Ignored.php '<?php'
     git add -A && SKIP_HOOKS=1 git commit -q -m src
-    PHPSTAN_PATHS='src/*.php' PHPSTAN_EXCLUDE= git push -q origin main 2>&1
+    PHPSTAN_PATHS='src/*.php' PHPSTAN_EXCLUDE='' git push -q origin main 2>&1
     calls=$(phpstan_calls)
     assert_contains "$calls" "src/Lib.php"
     assert_not_contains "$calls" "app/Ignored.php"
