@@ -1,0 +1,51 @@
+name: Checks
+
+# This repository's own CI: lint every workflow and script, and run the hook and
+# guard-script tests on Linux and on macOS's bash 3.2.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install actionlint
+        run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+      - name: Lint workflows
+        run: ./actionlint -color .github/workflows/*.yml laravel/workflows/*.yml templates/workflows/*.yml
+
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Lint scripts
+        run: >-
+          shellcheck --external-sources --severity=warning
+          laravel/githooks/pre-commit laravel/githooks/pre-push laravel/githooks/phpstan-paths.sh
+          laravel/scripts/*.sh templates/githooks/commit-msg templates/scripts/*.sh tests/*.sh
+
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run tests
+        # macOS runs them under /bin/bash 3.2, the shell many developers' hooks get.
+        env:
+          TEST_SHELL: ${{ matrix.os == 'macos-latest' && '/bin/bash' || 'bash' }}
+        run: $TEST_SHELL tests/run.sh

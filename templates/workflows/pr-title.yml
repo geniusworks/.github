@@ -1,0 +1,20 @@
+name: Pull request title
+
+# Copy to .github/workflows/pr-title.yml in a project that has
+# .githooks/commit-msg. Squash merges use the title as the commit subject, so it
+# must follow the same format as a commit message.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    uses: geniusworks/.github/.github/workflows/pr-title.yml@v1

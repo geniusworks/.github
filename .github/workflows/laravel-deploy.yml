@@ -1,0 +1,94 @@
+name: Laravel deploy over SSH
+
+# Reusable: deploys a Laravel app that is checked out on the server, by pulling
+# the branch there and rebuilding in place. The app is brought back up however the
+# script ends, and php-fpm is reloaded so workers stop serving the old config cache.
+
+on:
+  workflow_call:
+    inputs:
+      branch:
+        description: Branch the server pulls.
+        type: string
+        required: true
+      composer-flags:
+        description: Flags for `composer install` on the server (add --no-dev for production).
+        type: string
+        default: --optimize-autoloader --no-interaction --prefer-dist
+      build-assets:
+        description: Run `npm ci` and `npm run build` on the server.
+        type: boolean
+        default: true
+      php-fpm-service:
+        description: systemd unit to reload after the caches are rebuilt, e.g. php8.4-fpm. Empty skips the reload.
+        type: string
+        default: ''
+    secrets:
+      ssh-host:
+        required: true
+      ssh-user:
+        required: true
+      ssh-key:
+        required: true
+      ssh-port:
+        description: Defaults to 22.
+        required: false
+      app-path:
+        description: Absolute path of the app's checkout on the server.
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy
+        uses: appleboy/ssh-action@v1.2.5
+        env:
+          APP_PATH: ${{ secrets.app-path }}
+          DEPLOY_BRANCH: ${{ inputs.branch }}
+          COMPOSER_FLAGS: ${{ inputs.composer-flags }}
+          BUILD_ASSETS: ${{ inputs.build-assets }}
+          PHP_FPM_SERVICE: ${{ inputs.php-fpm-service }}
+        with:
+          host: ${{ secrets.ssh-host }}
+          username: ${{ secrets.ssh-user }}
+          key: ${{ secrets.ssh-key }}
+          port: ${{ secrets.ssh-port || 22 }}
+          envs: APP_PATH,DEPLOY_BRANCH,COMPOSER_FLAGS,BUILD_ASSETS,PHP_FPM_SERVICE
+          script: |
+            set -eu
+            cd "$APP_PATH"
+
+            # Never leave the app in maintenance mode: bring it up however the
+            # script ends, including when the SSH session is cut.
+            trap 'php artisan up' EXIT
+            trap 'exit 1' HUP INT TERM
+
+            echo "Deploying $DEPLOY_BRANCH..."
+            php artisan down
+
+            git pull --ff-only origin "$DEPLOY_BRANCH"
+
+            composer install $COMPOSER_FLAGS
+
+            if [ "$BUILD_ASSETS" = "true" ]; then
+              npm ci
+              npm run build
+            fi
+
+            php artisan migrate --force
+            php artisan optimize:clear
+            php artisan optimize
+            php artisan queue:restart
+
+            # Long-running php-fpm workers keep the old config cache and bytecode
+            # when opcache pins timestamps, so a changed environment would never
+            # take effect without a reload.
+            if [ -n "$PHP_FPM_SERVICE" ]; then
+              sudo systemctl reload "$PHP_FPM_SERVICE"
+            fi
+
+            echo "Deploy complete."

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# commit-msg hook: checks the message against Conventional Commits
+# (https://www.conventionalcommits.org), the format templates/gitmessage describes.
+#
+# Fails on: a subject not in `type(scope)!: subject` form, an unknown type, an
+# empty subject, a subject ending in a full stop, a subject over SUBJECT_MAX
+# characters, or no blank line between subject and body.
+# Warns on: a subject over SUBJECT_TARGET characters, body lines over BODY_MAX.
+# Skips: merge commits, git's own revert messages, and fixup!/squash!/amend!
+# commits made for `git rebase --autosquash`.
+#
+# Set SKIP_HOOKS=1 to bypass once; create .git-hooks-disabled to turn hooks off.
+set -euo pipefail
+
+# Edit to suit the project.
+TYPES="feat fix docs style refactor perf test build ci chore revert"
+SUBJECT_TARGET=50
+SUBJECT_MAX=72
+BODY_MAX=72
+
+if [[ "${SKIP_HOOKS:-}" == "1" || -f ".git-hooks-disabled" ]]; then
+    exit 0
+fi
+
+RED='\033[0;31m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+MSG_FILE="$1"
+
+# Comment lines start with core.commentChar ("#" unless configured otherwise).
+comment=$(git config --get core.commentChar 2>/dev/null || true)
+[[ -z "$comment" || "$comment" == "auto" ]] && comment="#"
+scissors="$comment ------------------------ >8 ------------------------"
+
+# The message as git will record it: comments and everything below the scissors
+# line (added by `git commit -v`) removed, leading and trailing blank lines dropped.
+lines=()
+while IFS= read -r line || [[ -n "$line" ]]; do
+    line="${line%$'\r'}"
+    [[ "$line" == "$scissors" ]] && break
+    [[ "$line" == "$comment"* ]] && continue
+    lines+=("$line")
+done <"$MSG_FILE"
+
+while [[ ${#lines[@]} -gt 0 && -z "${lines[0]//[[:space:]]/}" ]]; do
+    lines=("${lines[@]:1}")
+done
+while [[ ${#lines[@]} -gt 0 && -z "${lines[${#lines[@]}-1]//[[:space:]]/}" ]]; do
+    unset "lines[${#lines[@]}-1]"
+done
+
+# An empty message: git aborts the commit itself.
+[[ ${#lines[@]} -eq 0 ]] && exit 0
+
+subject="${lines[0]}"
+
+case "$subject" in
+    "Merge "* | "Revert \""* | "fixup! "* | "squash! "* | "amend! "*) exit 0 ;;
+esac
+
+errors=()
+warnings=()
+
+types_alt=$(printf '%s' "$TYPES" | tr -s ' ' '|')
+pattern="^(${types_alt})(\\([a-z0-9][a-z0-9._/-]*\\))?!?: (.*)$"
+
+if [[ "$subject" =~ $pattern ]]; then
+    description="${BASH_REMATCH[3]}"
+    if [[ -z "${description//[[:space:]]/}" ]]; then
+        errors+=("The subject has no description after the colon.")
+    elif [[ "$description" == " "* ]]; then
+        errors+=("Use one space after the colon.")
+    fi
+    [[ "$description" == *. ]] && errors+=("Drop the full stop at the end of the subject.")
+else
+    errors+=("The subject must be \"type(scope): description\" (scope optional), e.g. \"fix(auth): reject expired tokens\".")
+    errors+=("Types: $TYPES. Type and scope are lower case.")
+fi
+
+if [[ ${#subject} -gt $SUBJECT_MAX ]]; then
+    errors+=("The subject is ${#subject} characters; the limit is $SUBJECT_MAX.")
+elif [[ ${#subject} -gt $SUBJECT_TARGET ]]; then
+    warnings+=("The subject is ${#subject} characters; aim for $SUBJECT_TARGET.")
+fi
+
+if [[ ${#lines[@]} -gt 1 && -n "${lines[1]}" ]]; then
+    errors+=("Leave a blank line between the subject and the body.")
+fi
+
+# Long body lines are allowed when they can't be wrapped: URLs and indented code.
+long=0
+for ((i = 2; i < ${#lines[@]}; i++)); do
+    l="${lines[$i]}"
+    [[ ${#l} -le $BODY_MAX || "$l" == *"://"* || "$l" == "    "* ]] && continue
+    long=$((long + 1))
+done
+[[ $long -gt 0 ]] && warnings+=("$long body line(s) over $BODY_MAX characters; wrap at $BODY_MAX.")
+
+for w in ${warnings[@]+"${warnings[@]}"}; do
+    echo -e "${YELLOW}commit-msg: $w${NC}" >&2
+done
+
+if [[ ${#errors[@]} -gt 0 ]]; then
+    echo -e "${RED}commit-msg: the commit message doesn't follow the project's format:${NC}" >&2
+    echo "  $subject" >&2
+    for e in "${errors[@]}"; do
+        echo -e "${RED}  - $e${NC}" >&2
+    done
+    echo "Your message is saved; edit it with:  git commit -e -F \"\$(git rev-parse --git-dir)/COMMIT_EDITMSG\"" >&2
+    echo "Bypass once with:  SKIP_HOOKS=1 git commit" >&2
+    exit 1
+fi

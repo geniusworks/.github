@@ -1,0 +1,36 @@
+
+# <type>(<scope>)!: <subject>
+#
+# <body>
+#
+# <footer>
+#
+# Subject (first line): imperative mood, lower case after the colon, no full
+# stop. Aim for 50 characters; 72 is the limit. Scope and ! are optional.
+#   fix(auth): reject expired reset tokens
+#   feat!: drop support for PHP 8.2
+#
+# Body: what changed and why, not how; the diff shows how. Leave a blank
+# line after the subject and wrap at 72 characters. Bullet points are fine.
+#
+# Footer: one trailer per line, after a blank line.
+#   Closes #123
+#   Refs #456
+#   BREAKING CHANGE: <what breaks and how to migrate>
+#   Co-authored-by: Name <id+username@users.noreply.github.com>
+#
+# Types:
+#   feat      a new feature for users
+#   fix       a bug fix for users
+#   docs      documentation only
+#   style     formatting only; no change in behaviour
+#   refactor  restructuring that neither fixes a bug nor adds a feature
+#   perf      a performance improvement
+#   test      adding or fixing tests
+#   build     the build system or dependencies
+#   ci        CI configuration and scripts
+#   chore     anything else that doesn't touch source or tests
+#   revert    reverts an earlier commit (name it in the body)
+#
+# A breaking change needs ! after the type or scope, a BREAKING CHANGE:
+# footer, or both. Lines starting with # are removed from the message.

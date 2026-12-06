@@ -1,0 +1,152 @@
+name: PHP static analysis
+
+# Reusable: PHPStan plus a code-style check (Pint or PHP-CS-Fixer).
+# On pull requests both look only at the PHP files the PR changes; on any other
+# event they cover the whole project.
+
+on:
+  workflow_call:
+    inputs:
+      php-version:
+        description: PHP version for shivammathur/setup-php.
+        type: string
+        default: '8.4'
+      extensions:
+        description: PHP extensions for shivammathur/setup-php.
+        type: string
+        default: mbstring, dom, fileinfo
+      run-phpstan:
+        description: Run PHPStan.
+        type: boolean
+        default: true
+      phpstan-memory-limit:
+        description: Value for PHPStan's --memory-limit.
+        type: string
+        default: 1G
+      code-style:
+        description: auto (Pint if installed, else PHP-CS-Fixer if installed), pint, php-cs-fixer, or none.
+        type: string
+        default: auto
+      incremental:
+        description: On pull requests, check only the changed PHP files.
+        type: boolean
+        default: true
+      include-pattern:
+        description: >-
+          Extended regex a changed path must match to be checked on pull requests.
+          Match it to the `paths` in phpstan.neon. Empty matches every PHP file.
+        type: string
+        default: ''
+      exclude-pattern:
+        description: >-
+          Extended regex for changed paths to skip on pull requests, such as
+          fixtures that break rules on purpose. Empty skips nothing.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  static-analysis:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@2.40.0
+        with:
+          php-version: ${{ inputs.php-version }}
+          extensions: ${{ inputs.extensions }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Select files
+        id: files
+        env:
+          INCREMENTAL: ${{ github.event_name == 'pull_request' && inputs.incremental }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          INCLUDE: ${{ inputs.include-pattern }}
+          EXCLUDE: ${{ inputs.exclude-pattern }}
+        run: |
+          if [[ "$INCREMENTAL" != "true" ]]; then
+            echo "mode=full" >> "$GITHUB_OUTPUT"
+            echo "Checking the whole project."
+            exit 0
+          fi
+          git diff --name-only --diff-filter=d "$BASE_SHA...$HEAD_SHA" -- '*.php' \
+            | grep -vE '\.blade\.php$' \
+            | { if [[ -n "$INCLUDE" ]]; then grep -E "$INCLUDE"; else cat; fi; } \
+            | { if [[ -n "$EXCLUDE" ]]; then grep -vE "$EXCLUDE"; else cat; fi; } \
+            > "$RUNNER_TEMP/changed-php-files" || true
+          count=$(grep -c . "$RUNNER_TEMP/changed-php-files" || true)
+          echo "Changed PHP files to check: $count"
+          cat "$RUNNER_TEMP/changed-php-files"
+          if [[ "$count" -eq 0 ]]; then
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=changed" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: PHPStan
+        if: inputs.run-phpstan && steps.files.outputs.mode != 'none'
+        env:
+          MODE: ${{ steps.files.outputs.mode }}
+          MEMORY_LIMIT: ${{ inputs.phpstan-memory-limit }}
+        run: |
+          if [[ ! -x vendor/bin/phpstan ]]; then
+            echo "::error::run-phpstan is true but vendor/bin/phpstan is not installed."
+            exit 1
+          fi
+          files=()
+          if [[ "$MODE" == "changed" ]]; then
+            mapfile -t files < "$RUNNER_TEMP/changed-php-files"
+          fi
+          vendor/bin/phpstan analyse --no-progress --memory-limit="$MEMORY_LIMIT" "${files[@]}"
+
+      - name: Code style
+        if: inputs.code-style != 'none' && steps.files.outputs.mode != 'none'
+        env:
+          MODE: ${{ steps.files.outputs.mode }}
+          TOOL: ${{ inputs.code-style }}
+        run: |
+          if [[ "$TOOL" == "auto" ]]; then
+            if [[ -x vendor/bin/pint ]]; then TOOL=pint
+            elif [[ -x vendor/bin/php-cs-fixer ]]; then TOOL=php-cs-fixer
+            else echo "No Pint or PHP-CS-Fixer installed; skipping."; exit 0
+            fi
+          fi
+          files=()
+          if [[ "$MODE" == "changed" ]]; then
+            mapfile -t files < "$RUNNER_TEMP/changed-php-files"
+          fi
+          case "$TOOL" in
+            pint)
+              vendor/bin/pint --test -v "${files[@]}" ;;
+            php-cs-fixer)
+              config=()
+              if [[ -f .php-cs-fixer.php ]]; then config=(--config=.php-cs-fixer.php)
+              elif [[ -f .php-cs-fixer.dist.php ]]; then config=(--config=.php-cs-fixer.dist.php)
+              fi
+              # --path-mode=intersection keeps the config's own exclusions when files are named.
+              args=()
+              [[ ${#files[@]} -gt 0 ]] && args=(--path-mode=intersection -- "${files[@]}")
+              vendor/bin/php-cs-fixer fix "${config[@]}" --dry-run --diff --show-progress=none "${args[@]}" ;;
+            *)
+              echo "::error::Unknown code-style '$TOOL' (use auto, pint, php-cs-fixer or none)."
+              exit 1 ;;
+          esac

@@ -1,0 +1,31 @@
+name: Deploy to production
+
+# Copy to .github/workflows/deploy-production.yml in a Laravel project.
+# Repository secrets: PROD_HOST, PROD_USER, PROD_SSH_KEY, PROD_PATH, and
+# optionally PROD_PORT.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    uses: geniusworks/.github/.github/workflows/laravel-deploy.yml@v1
+    with:
+      branch: main
+      composer-flags: --no-dev --optimize-autoloader --no-interaction --prefer-dist
+      php-fpm-service: php8.4-fpm
+    secrets:
+      ssh-host: ${{ secrets.PROD_HOST }}
+      ssh-user: ${{ secrets.PROD_USER }}
+      ssh-key: ${{ secrets.PROD_SSH_KEY }}
+      ssh-port: ${{ secrets.PROD_PORT }}
+      app-path: ${{ secrets.PROD_PATH }}

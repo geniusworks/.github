@@ -1,0 +1,32 @@
+name: Composer audit
+
+# Reusable: checks composer.lock against the PHP security advisories database.
+# Reads the lock file only, so nothing is installed.
+
+on:
+  workflow_call:
+    inputs:
+      php-version:
+        description: PHP version for shivammathur/setup-php.
+        type: string
+        default: '8.4'
+
+permissions:
+  contents: read
+
+jobs:
+  composer-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@2.40.0
+        with:
+          php-version: ${{ inputs.php-version }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Audit composer.lock
+        run: composer audit --locked --no-interaction

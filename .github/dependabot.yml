@@ -1,0 +1,14 @@
+# Keeps the action versions pinned in this repository's workflows current.
+# The example callers under laravel/workflows/ are outside Dependabot's view;
+# update their pins by hand when these change.
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    labels:
+      - dependencies
+    commit-message:
+      prefix: chore(ci)

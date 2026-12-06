@@ -1,0 +1,48 @@
+name: Nightly checks
+
+# Copy to .github/workflows/nightly.yml in a Laravel project.
+# Checks whose result changes daily at most: dependency audits, whole-project
+# static analysis, and the Feature suite in parallel shards. Scheduled runs use the
+# default branch. GitHub sends failure notices to whoever last changed the cron line.
+
+on:
+  schedule:
+    # An odd minute on purpose: GitHub delays or drops scheduled runs at busy
+    # times, the top of the hour most of all.
+    - cron: '37 8 * * *'
+  # Manual runs, e.g. a full Feature pass before a release.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    uses: geniusworks/.github/.github/workflows/npm-audit.yml@v1
+
+  composer-audit:
+    uses: geniusworks/.github/.github/workflows/php-dependency-audit.yml@v1
+    with:
+      php-version: '8.4'
+
+  static-analysis:
+    # Not a pull request, so the whole project is analysed.
+    uses: geniusworks/.github/.github/workflows/php-ci.yml@v1
+    with:
+      php-version: '8.4'
+      code-style: none
+
+  feature-tests:
+    # One job per Feature-* suite in phpunit.xml; wall-clock time is the slowest
+    # shard. scripts/check-feature-suite-split.sh keeps the shards complete.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [Feature-A, Feature-B, Feature-C]
+    name: feature-tests (${{ matrix.shard }})
+    uses: geniusworks/.github/.github/workflows/laravel-tests.yml@v1
+    with:
+      php-version: '8.4'
+      postgres-image: postgis/postgis:17-3.5
+      postgres-extensions: citext postgis
+      testsuite: ${{ matrix.shard }}

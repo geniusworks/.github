@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# Pre-commit hook for PHP projects.
+# Runs PHPStan on the staged PHP files, then fixes code style (Pint, or PHP-CS-Fixer
+# when Pint isn't installed) and re-stages the fixed files instead of rejecting the commit.
+# Set SKIP_HOOKS=1 to bypass once; create .git-hooks-disabled to turn hooks off.
+set -euo pipefail
+
+# shellcheck source=laravel/githooks/phpstan-paths.sh
+source "$(dirname "$0")/phpstan-paths.sh"
+
+if [[ "${SKIP_HOOKS:-}" == "1" ]]; then
+    echo "Skipping pre-commit hook (SKIP_HOOKS=1)"
+    exit 0
+fi
+if [[ -f ".git-hooks-disabled" ]]; then
+    echo "Pre-commit hook disabled (.git-hooks-disabled found)"
+    exit 0
+fi
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+echo -e "${YELLOW}Running pre-commit hook...${NC}"
+
+# A file named NUL in the root comes from a Windows/WSL command redirecting to NUL
+# through a shell that doesn't know the device. It means a command is broken, and
+# committing it causes trouble on Windows checkouts.
+if [[ -f "NUL" ]]; then
+    echo -e "${RED}NUL file found in the repository root; removing it.${NC}"
+    echo -e "${YELLOW}It comes from a command redirecting to NUL outside cmd.exe. Find and fix that command.${NC}"
+    rm -f NUL
+fi
+
+if [[ ! -f "composer.json" ]]; then
+    echo -e "${YELLOW}No composer.json, skipping PHP checks${NC}"
+    exit 0
+fi
+
+if [[ ! -d "vendor" ]]; then
+    echo -e "${YELLOW}Running composer install...${NC}"
+    composer install --no-interaction --prefer-dist --no-progress
+fi
+
+# Staged PHP files, Blade templates excluded, ignored files dropped.
+FILES=()
+while IFS= read -r f; do
+    [[ -n "$f" && -f "$f" ]] || continue
+    git check-ignore -q "$f" 2>/dev/null && continue
+    FILES+=("$f")
+done < <(git diff --cached --name-only --diff-filter=ACM | grep -E '\.php$' | grep -vE '\.blade\.php$' || true)
+
+if [[ ${#FILES[@]} -eq 0 ]]; then
+    echo -e "${GREEN}No PHP files staged${NC}"
+    exit 0
+fi
+
+echo -e "${YELLOW}Staged PHP files:${NC}"
+printf '  %s\n' "${FILES[@]}"
+
+ANALYSE=()
+for f in "${FILES[@]}"; do
+    is_analysed_path "$f" && ANALYSE+=("$f")
+done
+
+if [[ ! -x vendor/bin/phpstan ]]; then
+    echo -e "${YELLOW}PHPStan not installed, skipping${NC}"
+elif [[ ${#ANALYSE[@]} -eq 0 ]]; then
+    echo -e "${GREEN}No staged files in PHPStan's paths, skipping PHPStan${NC}"
+else
+    echo -e "${YELLOW}Running PHPStan...${NC}"
+    if ! vendor/bin/phpstan analyse --no-progress "${ANALYSE[@]}"; then
+        echo -e "${RED}PHPStan failed${NC}"
+        echo -e "${YELLOW}Fix the issues above or bypass with: SKIP_HOOKS=1 git commit${NC}"
+        exit 1
+    fi
+    echo -e "${GREEN}PHPStan passed${NC}"
+fi
+
+# Style tool: Pint if present, otherwise PHP-CS-Fixer with the project's config.
+if [[ -x vendor/bin/pint ]]; then
+    STYLE_NAME=Pint
+    STYLE_CHECK=(vendor/bin/pint --test)
+    STYLE_FIX=(vendor/bin/pint)
+    STYLE_SHOW=(vendor/bin/pint --test -v)
+elif [[ -x vendor/bin/php-cs-fixer ]]; then
+    STYLE_NAME=PHP-CS-Fixer
+    CONFIG=()
+    if [[ -f .php-cs-fixer.php ]]; then
+        CONFIG=(--config=.php-cs-fixer.php)
+    elif [[ -f .php-cs-fixer.dist.php ]]; then
+        CONFIG=(--config=.php-cs-fixer.dist.php)
+    fi
+    STYLE_CHECK=(vendor/bin/php-cs-fixer fix ${CONFIG[@]+"${CONFIG[@]}"} --dry-run --using-cache=no --show-progress=none --quiet)
+    STYLE_FIX=(vendor/bin/php-cs-fixer fix ${CONFIG[@]+"${CONFIG[@]}"} --using-cache=no --show-progress=none --quiet)
+    STYLE_SHOW=(vendor/bin/php-cs-fixer fix ${CONFIG[@]+"${CONFIG[@]}"} --dry-run --diff --using-cache=no --show-progress=none)
+else
+    echo -e "${YELLOW}No style fixer installed (Pint or PHP-CS-Fixer), skipping${NC}"
+    echo -e "${GREEN}Pre-commit checks passed${NC}"
+    exit 0
+fi
+
+echo -e "${YELLOW}Running $STYLE_NAME...${NC}"
+if "${STYLE_CHECK[@]}" "${FILES[@]}" >/dev/null 2>&1; then
+    echo -e "${GREEN}$STYLE_NAME passed${NC}"
+    echo -e "${GREEN}Pre-commit checks passed${NC}"
+    exit 0
+fi
+
+# Re-staging a file that also has unstaged edits would sweep those edits into the
+# commit. Stop instead and let the author decide.
+PARTIAL=()
+for f in "${FILES[@]}"; do
+    git diff --quiet -- "$f" || PARTIAL+=("$f")
+done
+if [[ ${#PARTIAL[@]} -gt 0 ]]; then
+    echo -e "${RED}$STYLE_NAME needs to fix files that also have unstaged changes:${NC}"
+    printf '  %s\n' "${PARTIAL[@]}"
+    echo -e "${YELLOW}Stage or stash those changes, or run $STYLE_NAME yourself, then commit again.${NC}"
+    exit 1
+fi
+
+echo -e "${YELLOW}$STYLE_NAME found style issues; fixing them...${NC}"
+if ! "${STYLE_FIX[@]}" "${FILES[@]}"; then
+    echo -e "${RED}$STYLE_NAME could not fix the issues:${NC}"
+    "${STYLE_SHOW[@]}" "${FILES[@]}" || true
+    echo -e "${YELLOW}Fix manually or bypass with: SKIP_HOOKS=1 git commit${NC}"
+    exit 1
+fi
+
+for f in "${FILES[@]}"; do
+    git add -- "$f"
+    echo -e "${GREEN}  re-staged $f${NC}"
+done
+
+echo -e "${GREEN}Pre-commit checks passed${NC}"

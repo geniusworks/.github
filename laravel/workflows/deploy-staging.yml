@@ -1,0 +1,33 @@
+name: Deploy to staging
+
+# Copy to .github/workflows/deploy-staging.yml in a Laravel project.
+# Repository secrets: STAGING_HOST, STAGING_USER, STAGING_SSH_KEY, STAGING_PATH,
+# and optionally STAGING_PORT.
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One staging deploy at a time. A newer push replaces any deploy still waiting, so
+# only the latest one runs next. A deploy already running is left to finish:
+# cancelling it would cut the SSH session partway through a migration.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    uses: geniusworks/.github/.github/workflows/laravel-deploy.yml@v1
+    with:
+      branch: develop
+      php-fpm-service: php8.4-fpm
+    secrets:
+      ssh-host: ${{ secrets.STAGING_HOST }}
+      ssh-user: ${{ secrets.STAGING_USER }}
+      ssh-key: ${{ secrets.STAGING_SSH_KEY }}
+      ssh-port: ${{ secrets.STAGING_PORT }}
+      app-path: ${{ secrets.STAGING_PATH }}

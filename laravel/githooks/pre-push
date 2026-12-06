@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Pre-push hook for PHP projects.
+# Runs PHPStan over the PHP files this push adds to the remote.
+# Set SKIP_HOOKS=1 to bypass once, PHPSTAN_FULL=1 to analyse everything, or create
+# .git-hooks-disabled to turn hooks off.
+set -euo pipefail
+
+# shellcheck source=laravel/githooks/phpstan-paths.sh
+source "$(dirname "$0")/phpstan-paths.sh"
+
+if [[ "${SKIP_HOOKS:-}" == "1" ]]; then
+    echo "Skipping pre-push hook (SKIP_HOOKS=1)"
+    exit 0
+fi
+if [[ -f ".git-hooks-disabled" ]]; then
+    echo "Pre-push hook disabled (.git-hooks-disabled found)"
+    exit 0
+fi
+
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m'
+
+REMOTE="${1:-origin}"
+
+echo -e "${YELLOW}Running pre-push hook...${NC}"
+
+if [[ ! -f "composer.json" ]]; then
+    echo -e "${YELLOW}No composer.json, skipping PHP checks${NC}"
+    exit 0
+fi
+
+if [[ ! -d "vendor" ]]; then
+    echo -e "${YELLOW}Running composer install...${NC}"
+    composer install --no-interaction --prefer-dist --no-progress
+fi
+
+if [[ ! -x vendor/bin/phpstan ]]; then
+    echo -e "${YELLOW}PHPStan not installed, skipping${NC}"
+    exit 0
+fi
+
+# Git feeds the hook "<local ref> <local sha> <remote ref> <remote sha>" per ref on
+# stdin. The range between the two shas is what this push adds to the remote, so it
+# is the set to analyse. A full run is seconds warm but minutes cold, and the cache
+# goes cold on every composer.lock or custom-rule change; cross-file regressions in
+# files the push never touched are left to the full run in CI.
+collect_changed_files() {
+    local zero local_sha remote_sha
+    # An all-zero sha, as long as this repo's object names (40 for SHA-1, 64 for SHA-256).
+    zero=$(git hash-object --stdin </dev/null | tr '[:xdigit:]' '0')
+
+    while read -r _ local_sha _ remote_sha; do
+        [[ -n "${local_sha:-}" ]] || continue
+        # Deleting a remote branch pushes no content.
+        [[ "$local_sha" == "$zero" ]] && continue
+
+        if [[ "$remote_sha" == "$zero" ]]; then
+            # A branch the remote has never seen: every commit on it the remote lacks.
+            git log --format= --name-only --diff-filter=d "$local_sha" --not --remotes="$REMOTE"
+        else
+            git diff --name-only --diff-filter=d "$remote_sha" "$local_sha"
+        fi
+    done
+}
+
+FILES=()
+if [[ "${PHPSTAN_FULL:-}" == "1" ]]; then
+    echo -e "${YELLOW}Running full PHPStan analysis (PHPSTAN_FULL=1)...${NC}"
+else
+    while IFS= read -r f; do
+        [[ -n "$f" ]] && is_analysed_path "$f" && FILES+=("$f")
+    done < <(collect_changed_files | sort -u)
+
+    if [[ ${#FILES[@]} -eq 0 ]]; then
+        echo -e "${GREEN}No analysed PHP files in this push, skipping PHPStan${NC}"
+        exit 0
+    fi
+
+    echo -e "${YELLOW}Running PHPStan on ${#FILES[@]} changed file(s)...${NC}"
+fi
+
+# No path arguments means PHPStan uses the paths in phpstan.neon.
+if ! vendor/bin/phpstan analyse --no-progress ${FILES[@]+"${FILES[@]}"}; then
+    echo -e "${RED}PHPStan failed${NC}"
+    echo -e "${YELLOW}Fix the issues above or bypass with: SKIP_HOOKS=1 git push${NC}"
+    exit 1
+fi
+
+echo -e "${GREEN}Pre-push checks passed${NC}"

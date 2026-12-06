@@ -1,0 +1,40 @@
+name: npm audit
+
+# Reusable: checks the npm lock file against the GitHub Advisory Database.
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Node.js version for actions/setup-node.
+        type: string
+        default: '24'
+      audit-level:
+        description: Lowest severity that fails the job (low, moderate, high, critical).
+        type: string
+        default: moderate
+
+permissions:
+  contents: read
+
+jobs:
+  npm-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        # Install scripts are skipped: the audit needs the dependency tree, not a build.
+        run: npm ci --ignore-scripts
+
+      - name: Audit dependencies
+        env:
+          AUDIT_LEVEL: ${{ inputs.audit-level }}
+        run: npm audit --audit-level="$AUDIT_LEVEL"

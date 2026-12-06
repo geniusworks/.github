@@ -1,0 +1,48 @@
+name: Pull request title
+
+# Reusable: checks a pull request's title with the calling project's own
+# commit-msg hook (templates/githooks/commit-msg), so a squash merge, which uses
+# the title as the commit subject, meets the same rules as a local commit.
+# Call it from a workflow triggered by pull_request with types opened, edited,
+# synchronize and reopened, so renaming the pull request re-runs the check.
+
+on:
+  workflow_call:
+    inputs:
+      hook-path:
+        description: Path of the commit-msg hook in the calling repository.
+        type: string
+        default: .githooks/commit-msg
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the hook
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: ${{ inputs.hook-path }}
+          sparse-checkout-cone-mode: false
+
+      - name: Check title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          HOOK: ${{ inputs.hook-path }}
+        run: |
+          if [[ -z "$TITLE" ]]; then
+            echo "::error::No pull request title: call this workflow from a pull_request event."
+            exit 1
+          fi
+          if [[ ! -f "$HOOK" ]]; then
+            echo "::error::No commit-msg hook at $HOOK. Copy templates/githooks/commit-msg there, or set hook-path."
+            exit 1
+          fi
+          printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
+          echo "Title: $TITLE"
+          if ! bash "$HOOK" "$RUNNER_TEMP/title"; then
+            echo "::error::The pull request title doesn't follow the commit message format. Edit the title; the check re-runs."
+            exit 1
+          fi

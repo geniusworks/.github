@@ -1,0 +1,50 @@
+# Dependabot, security updates only.
+# Copy to .github/dependabot.yml in a project and keep the ecosystems it uses.
+#
+# Security updates come from the GitHub Advisory Database and the dependency graph,
+# and are turned on in the repository's security settings, not here. The
+# entries below only route them: which branch the PRs target, and their labels and
+# commit prefixes.
+#
+# `open-pull-requests-limit: 0` turns off scheduled version updates. Security
+# updates are exempt from that limit and still follow this routing, so the result
+# is security PRs only, aimed at the right branch. With version updates off,
+# Dependabot also stops trying to resolve private reusable workflows, which
+# otherwise makes the github-actions update job fail.
+#
+# target-branch: the branch work merges into (e.g. develop), never the release
+# branch. Remove it if PRs go straight to the default branch.
+version: 2
+
+updates:
+  - package-ecosystem: composer
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    labels: [dependencies, php]
+    commit-message:
+      prefix: chore(deps)
+      prefix-development: chore(deps-dev)
+
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    labels: [dependencies, javascript]
+    commit-message:
+      prefix: chore(deps)
+      prefix-development: chore(deps-dev)
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    labels: [dependencies]
+    commit-message:
+      prefix: chore(ci)

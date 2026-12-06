@@ -1,0 +1,142 @@
+name: Laravel tests
+
+# Reusable: runs `php artisan test` against a PostgreSQL service container.
+# Call it once per suite or shard; a caller can give the calling job a matrix.
+
+on:
+  workflow_call:
+    inputs:
+      php-version:
+        description: PHP version for shivammathur/setup-php.
+        type: string
+        default: '8.4'
+      extensions:
+        description: PHP extensions for shivammathur/setup-php.
+        type: string
+        default: mbstring, dom, fileinfo, pdo_pgsql
+      postgres-image:
+        description: Service image, e.g. postgres:17 or postgis/postgis:17-3.5 for PostGIS.
+        type: string
+        default: postgres:17
+      postgres-extensions:
+        description: >-
+          Space-separated extensions to create in template1 and the test database
+          before the run, e.g. "citext postgis".
+        type: string
+        default: ''
+      database:
+        description: Test database name.
+        type: string
+        default: testing
+      testsuite:
+        description: PHPUnit test suite to run. Empty runs every suite.
+        type: string
+        default: ''
+      exclude-group:
+        description: PHPUnit group to exclude, e.g. integration. Empty excludes nothing.
+        type: string
+        default: ''
+      parallel:
+        description: Run with --parallel (one worker per vCPU, one database per worker).
+        type: boolean
+        default: true
+      env:
+        description: Extra environment for the test run, one KEY=value per line.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: ${{ inputs.postgres-image }}
+        env:
+          POSTGRES_DB: ${{ inputs.database }}
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: ${{ inputs.database }}
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@2.40.0
+        with:
+          php-version: ${{ inputs.php-version }}
+          extensions: ${{ inputs.extensions }}
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.composer/cache
+          key: composer-${{ runner.os }}-${{ hashFiles('**/composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist --optimize-autoloader
+
+      - name: Prepare application
+        env:
+          EXTRA_ENV: ${{ inputs.env }}
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          if [[ -n "$EXTRA_ENV" ]]; then
+            printf '%s\n' "$EXTRA_ENV" >> "$GITHUB_ENV"
+          fi
+
+      - name: Create Postgres extensions
+        if: inputs.postgres-extensions != ''
+        env:
+          PGPASSWORD: postgres
+          EXTENSIONS: ${{ inputs.postgres-extensions }}
+        # Parallel runs create each worker's database from template1. With the
+        # extensions already in template1, each worker's own CREATE EXTENSION
+        # migration is a no-op. Without it, several workers create PostGIS at once
+        # and exhaust the lock table (SQLSTATE 53200). The base database gets them
+        # too, for the primary connection and sequential runs.
+        run: |
+          for db in template1 "$DB_DATABASE"; do
+            for ext in $EXTENSIONS; do
+              psql -h 127.0.0.1 -U postgres -d "$db" -v ON_ERROR_STOP=1 \
+                -c "CREATE EXTENSION IF NOT EXISTS \"$ext\";"
+            done
+          done
+
+      - name: Run tests
+        env:
+          PARALLEL: ${{ inputs.parallel }}
+          TESTSUITE: ${{ inputs.testsuite }}
+          EXCLUDE_GROUP: ${{ inputs.exclude-group }}
+        # --parallel must come before --testsuite. `artisan test` ignores validation
+        # errors, so option binding stops at the first option it doesn't define;
+        # a --parallel after --testsuite never binds, the run falls back to
+        # sequential PHPUnit, and PHPUnit then rejects --parallel as unknown.
+        run: |
+          args=()
+          [[ "$PARALLEL" == "true" ]] && args+=(--parallel)
+          [[ -n "$TESTSUITE" ]] && args+=("--testsuite=$TESTSUITE")
+          [[ -n "$EXCLUDE_GROUP" ]] && args+=(--exclude-group "$EXCLUDE_GROUP")
+          echo "php artisan test ${args[*]}"
+          php artisan test "${args[@]}"

@@ -1,0 +1,61 @@
+name: CI
+
+# Copy to .github/workflows/ci.yml in a Laravel project.
+# Pull requests: guard scripts, static analysis of the changed files, and the Unit
+# suite minus the `integration` group. Pushes to main: the full Unit suite.
+# Everything slower runs nightly (see nightly.yml).
+
+on:
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.gitignore'
+      - 'LICENSE'
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
+      - '.gitignore'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guards:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit integration tagging
+        run: bash ./scripts/check-unit-integration-group.sh
+      - name: Feature shard coverage
+        # The shards run nightly; checking coverage here makes a new tests/Feature
+        # directory without a shard fail its own PR, not the next night's run.
+        run: bash ./scripts/check-feature-suite-split.sh
+
+  static-analysis:
+    # Pull requests only: every push to main merges a PR that already passed it,
+    # and the nightly run covers the whole project.
+    if: github.event_name == 'pull_request'
+    uses: geniusworks/.github/.github/workflows/php-ci.yml@v1
+    with:
+      php-version: '8.4'
+      include-pattern: '^(app|tests)/'
+      exclude-pattern: '/Fixtures/'
+
+  unit-tests:
+    uses: geniusworks/.github/.github/workflows/laravel-tests.yml@v1
+    with:
+      php-version: '8.4'
+      postgres-image: postgis/postgis:17-3.5
+      postgres-extensions: citext postgis
+      testsuite: Unit
+      # DB-bound Unit tests are tagged `integration` and wait for the push lane.
+      exclude-group: ${{ github.event_name == 'pull_request' && 'integration' || '' }}
