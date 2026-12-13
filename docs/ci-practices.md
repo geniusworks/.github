@@ -102,12 +102,14 @@ that made it needs fixing.
 
 ## Dependabot for security updates only
 
-Set `open-pull-requests-limit: 0` on every ecosystem and target the integration branch,
-never the release branch. Security updates are exempt from the limit and still follow the
-routing, so the result is security pull requests only, aimed at the right branch. With
-version updates off, Dependabot also stops trying to resolve private reusable workflows,
-which otherwise makes its github-actions job fail. See
-[templates/dependabot.yml](../templates/dependabot.yml).
+Set `open-pull-requests-limit: 0` on every ecosystem. Security updates are exempt from the
+limit, so the result is security pull requests only. With version updates off, Dependabot also
+stops trying to resolve private reusable workflows, which otherwise makes its github-actions
+job fail. See [templates/dependabot.yml](../templates/dependabot.yml).
+
+Security updates always target the default branch. `target-branch` applies only to version
+updates, and an entry that sets it no longer applies its labels or commit prefixes to security
+updates, so a security-only configuration leaves it out.
 
 ## Deploys put the service back however they end
 
