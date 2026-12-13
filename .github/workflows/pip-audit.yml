@@ -1,0 +1,60 @@
+name: pip-audit
+
+# Reusable: checks Python requirements files against the Python Packaging Advisory Database.
+# pip-audit resolves each file the way pip would, so open version ranges are audited at the
+# versions an install would get today. It has no severity filter: any known vulnerability
+# fails the job.
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        description: Python version for actions/setup-python.
+        type: string
+        default: '3.13'
+      requirements:
+        description: Requirements files to audit, separated by spaces, relative to working-directory.
+        type: string
+        default: requirements.txt
+      working-directory:
+        description: Folder the requirements files are in, relative to the repository root.
+        type: string
+        default: '.'
+
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Install pip-audit
+        run: python -m pip install --disable-pip-version-check pip-audit==2.10.1
+
+      - name: Audit requirements
+        env:
+          REQUIREMENTS: ${{ inputs.requirements }}
+        run: |
+          read -r -a files <<< "$REQUIREMENTS"
+          if [[ ${#files[@]} -eq 0 ]]; then
+            echo "::error::No requirements files given."
+            exit 1
+          fi
+          status=0
+          for file in "${files[@]}"; do
+            echo "::group::pip-audit --requirement $file"
+            pip-audit --requirement "$file" --progress-spinner off || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"

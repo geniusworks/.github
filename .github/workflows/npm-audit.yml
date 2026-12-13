@@ -13,6 +13,10 @@ on:
         description: Lowest severity that fails the job (low, moderate, high, critical).
         type: string
         default: moderate
+      working-directory:
+        description: Folder holding package.json and package-lock.json, relative to the repository root.
+        type: string
+        default: '.'
 
 permissions:
   contents: read
@@ -20,6 +24,9 @@ permissions:
 jobs:
   npm-audit:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -29,6 +36,7 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
           cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
 
       - name: Install dependencies
         # Install scripts are skipped: the audit needs the dependency tree, not a build.
