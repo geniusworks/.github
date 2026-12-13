@@ -1,25 +1,24 @@
 # Dependabot, security updates only.
-# Copy to .github/dependabot.yml in a project and keep the ecosystems it uses.
+# Copy to .github/dependabot.yml in a project and keep the ecosystems it uses, with one
+# entry per folder that holds a manifest (for example `directory: /web`).
 #
 # Security updates come from the GitHub Advisory Database and the dependency graph,
-# and are turned on in the repository's security settings, not here. The
-# entries below only route them: which branch the PRs target, and their labels and
-# commit prefixes.
+# and are turned on in the repository's security settings, not here. The entries
+# below only set their labels and commit prefixes.
 #
 # `open-pull-requests-limit: 0` turns off scheduled version updates. Security
-# updates are exempt from that limit and still follow this routing, so the result
-# is security PRs only, aimed at the right branch. With version updates off,
-# Dependabot also stops trying to resolve private reusable workflows, which
-# otherwise makes the github-actions update job fail.
+# updates are exempt from that limit, so the result is security PRs only. With
+# version updates off, Dependabot also stops trying to resolve private reusable
+# workflows, which otherwise makes the github-actions update job fail.
 #
-# target-branch: the branch work merges into (e.g. develop), never the release
-# branch. Remove it if PRs go straight to the default branch.
+# Security updates always target the default branch. Don't add `target-branch`:
+# it applies only to version updates, and with it set, the options in that entry
+# no longer apply to security updates at all.
 version: 2
 
 updates:
   - package-ecosystem: composer
     directory: /
-    target-branch: develop
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
@@ -30,7 +29,6 @@ updates:
 
   - package-ecosystem: npm
     directory: /
-    target-branch: develop
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
@@ -39,9 +37,28 @@ updates:
       prefix: chore(deps)
       prefix-development: chore(deps-dev)
 
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    labels: [dependencies, python]
+    commit-message:
+      prefix: chore(deps)
+      prefix-development: chore(deps-dev)
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    labels: [dependencies, dotnet]
+    commit-message:
+      prefix: chore(deps)
+      prefix-development: chore(deps-dev)
+
   - package-ecosystem: github-actions
     directory: /
-    target-branch: develop
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
