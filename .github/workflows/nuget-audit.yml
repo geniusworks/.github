@@ -1,0 +1,92 @@
+name: NuGet audit
+
+# Reusable: checks the NuGet packages of a .NET solution or project, transitive ones included,
+# against the vulnerability data of the package sources (for nuget.org, the GitHub Advisory
+# Database). `dotnet list package --vulnerable` exits 0 whatever it finds, so the run step reads
+# its JSON report and fails at the chosen severity.
+
+on:
+  workflow_call:
+    inputs:
+      dotnet-version:
+        description: .NET SDK version for actions/setup-dotnet.
+        type: string
+        default: '10.0.x'
+      audit-level:
+        description: Lowest severity that fails the job (low, moderate, high, critical).
+        type: string
+        default: moderate
+      project:
+        description: Solution or project file to audit, relative to working-directory. Empty means the one dotnet finds in working-directory.
+        type: string
+        default: ''
+      working-directory:
+        description: Folder to run dotnet in, relative to the repository root.
+        type: string
+        default: '.'
+
+permissions:
+  contents: read
+
+jobs:
+  nuget-audit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ inputs.dotnet-version }}
+
+      - name: Restore packages
+        # Restore's own audit is off: with warnings as errors it would stop here, before the
+        # report below names the packages.
+        env:
+          PROJECT: ${{ inputs.project }}
+        run: dotnet restore ${PROJECT:+"$PROJECT"} -p:NuGetAudit=false
+
+      - name: Audit packages
+        env:
+          AUDIT_LEVEL: ${{ inputs.audit-level }}
+          PROJECT: ${{ inputs.project }}
+        run: |
+          case "$AUDIT_LEVEL" in
+            low) min=1 ;;
+            moderate) min=2 ;;
+            high) min=3 ;;
+            critical) min=4 ;;
+            *)
+              echo "::error::audit-level must be low, moderate, high or critical, not '$AUDIT_LEVEL'."
+              exit 1
+              ;;
+          esac
+          report=$(dotnet list ${PROJECT:+"$PROJECT"} package --vulnerable --include-transitive --format json)
+          found=$(printf '%s' "$report" | jq -r --arg root "$PWD/" '
+            {"low": 1, "moderate": 2, "high": 3, "critical": 4} as $rank
+            | .projects[] | (.path | ltrimstr($root)) as $project
+            | (.frameworks // [])[]
+            | ((.topLevelPackages // []) + (.transitivePackages // []))[]
+            | . as $package
+            | .vulnerabilities[]
+            | [($rank[.severity | ascii_downcase] // 4), .severity, $package.id,
+               $package.resolvedVersion, $project, .advisoryurl]
+            | @tsv')
+          if [[ -z "$found" ]]; then
+            echo "No known vulnerabilities."
+            exit 0
+          fi
+          status=0
+          while IFS=$'\t' read -r rank severity package version project url; do
+            if (( rank >= min )); then
+              echo "::error::$severity: $package $version in $project, $url"
+              status=1
+            else
+              echo "$severity, below $AUDIT_LEVEL: $package $version in $project, $url"
+            fi
+          done <<<"$found"
+          exit "$status"

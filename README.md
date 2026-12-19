@@ -38,11 +38,12 @@ jobs:
 | [`php-dependency-audit.yml`](.github/workflows/php-dependency-audit.yml) | `composer audit` on composer.lock |
 | [`npm-audit.yml`](.github/workflows/npm-audit.yml) | `npm audit` at a chosen severity |
 | [`pip-audit.yml`](.github/workflows/pip-audit.yml) | `pip-audit` on one or more requirements files |
+| [`nuget-audit.yml`](.github/workflows/nuget-audit.yml) | `dotnet list package --vulnerable` on a .NET solution or project, transitive packages included, at a chosen severity |
 | [`laravel-tests.yml`](.github/workflows/laravel-tests.yml) | `php artisan test` against a PostgreSQL service, optionally parallel and sharded |
 | [`laravel-deploy.yml`](.github/workflows/laravel-deploy.yml) | SSH deploy that always ends out of maintenance mode and reloads php-fpm |
 | [`pr-title.yml`](.github/workflows/pr-title.yml) | checks a pull request title with the project's own `commit-msg` hook |
 
-Each file lists its inputs and secrets at the top. The three audit workflows take a
+Each file lists its inputs and secrets at the top. The four audit workflows take a
 `working-directory` input for a project whose manifest isn't in the repository root. The callers in
 [`laravel/workflows/`](laravel/workflows/) and [`templates/workflows/`](templates/workflows/)
 show them in use.
